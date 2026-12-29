@@ -1,0 +1,55 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Page checks</title>
+<!-- Clicks through the real page. Serve the project root and open /tests/ui.html -->
+<iframe id="f" src="../site/index.html" style="width:1100px;height:1400px;border:0"></iframe><pre id="out">running</pre>
+<script type="module">
+const f = document.getElementById('f'), out = document.getElementById('out'), log = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const $ = i => f.contentDocument.getElementById(i);
+const until = async (label, test) => {
+  for (let i = 0; i < 100; i++) { try { if (test()) { log.push('ok    ' + label); return; } } catch {} await wait(50); }
+  log.push(`FAIL  ${label} | title: ${$('ti')?.textContent} | say: ${$('say')?.textContent} | note: ${$('note')?.textContent} | ${f.contentWindow.location.hash}`);
+};
+const ask = q => { $('q').value = q; $('f').requestSubmit(); };
+await until('opens on the CO2 map', () => $('ti').textContent.startsWith('CO₂ emissions per capita') && $('chart').querySelectorAll('path.ct').length > 150);
+f.contentWindow.addEventListener('error', e => log.push('FAIL  script error: ' + e.message));
+f.contentWindow.addEventListener('unhandledrejection', e => log.push('FAIL  rejected: ' + e.reason));
+const W = f.contentWindow, fail = W.console.error;
+W.console.error = (...a) => { log.push('FAIL  logged: ' + a.join(' ')); fail(...a); };
+await until('feed fills, all five kinds', () => { const t = $('grid').textContent; return $('grid').children.length >= 6 && t.includes('Biggest rises and falls') && t.includes('Highest:') && t.includes(' against ') && $('grid').querySelector('path.ct') && $('grid').querySelector('path[fill=none]'); });
+ask('coal use in India since 1990');
+await until('line chart', () => /India: .* in 20\d\d, up from .* in 1990/.test($('say').textContent) && $('chart').querySelector('svg path'));
+ask('co2 emissions in India and China in 2010');
+await until('two places, one year', () => $('ti').textContent.endsWith('2010') && $('chart').querySelectorAll('.bar').length == 2);
+$('only').click();
+await until('show all countries', () => $('chart').querySelectorAll('.bar').length >= 15);
+$('flip').click();
+await until('lowest first is kept in the link', () => f.contentWindow.location.hash.includes('asc=1'));
+ask('life expectancy in India in 1975');
+await until('one country, one year', () => /^India: .* years in 1975, number \d+ of/.test($('say').textContent));
+ask('Lowest corruption');
+await until('lowest corruption is the high scores', () => $('chart').querySelector('.bar').textContent.includes('Denmark'));
+ask('Life expectancy vs income');
+await until('scatter', () => $('chart').querySelectorAll('circle').length > 100);
+const link = f.contentWindow.location.hash;
+ask('literacy by country in 2020');
+await until('literacy map uses recent surveys', () => /last survey/.test($('say').textContent));
+ask('popluation of nigera');
+await until('typo is explained', () => /“popluation” as “population” and “nigera” as “nigeria”/.test($('note').textContent));
+ask('unemployment rate in Spain');
+await until('missing topic is admitted', () => /No chart here matches/.test($('note').textContent));
+ask('co2 in India in 1700');
+await until('year out of range is explained', () => /This data runs from/.test($('note').textContent));
+for (const v of ['line', 'map', 'rank', 'scatter', 'table']) {
+  f.contentDocument.querySelector(`#tabs [data-v=${v}]`).click();
+  await until('tab ' + v, () => f.contentDocument.querySelector(`#tabs [data-v=${v}]`).getAttribute('aria-pressed') == 'true' && $('chart').children.length && f.contentWindow.location.hash.includes('v=' + v));
+}
+f.contentWindow.location.hash = link;
+await until('link reopens the scatter', () => $('ti').textContent.includes('against') && f.contentWindow.location.hash == link);
+let saved = null;
+const make = W.URL.createObjectURL;
+W.URL.createObjectURL = b => { saved = b; return make.call(W.URL, b); };
+W.HTMLAnchorElement.prototype.click = () => {};
+$('dl').click();
+await until('CSV is made', () => saved && saved.size > 10000);
+out.textContent = log.join('\n') + '\nDONE';
+</script>
