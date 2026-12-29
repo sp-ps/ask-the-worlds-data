@@ -76,10 +76,13 @@ const PARTS = {
     await until('CSV is made', () => saved?.size > 10000);
   },
   4: async () => {
+    await until('own font is used', () => [...f.contentDocument.fonts].some(x => x.family.includes('Schibsted') && x.status == 'loaded'));
     f.style.height = '4600px';
     const kinds = () => { const g = $('grid'), t = g.textContent; return g.children.length >= 8 && ['Biggest rises and falls', 'Highest:', ' against '].every(x => t.includes(x)) && g.querySelector('path.ct') && g.querySelector('path[fill=none]'); };
     ask('co2 emissions in India');
     await until('feed fills with every kind of chart', kinds);
+    const hosts = [...new Set(W.performance.getEntriesByType('resource').map(e => new URL(e.name).hostname))].filter(h => h != location.hostname);
+    await until('contacts only Our World in Data: ' + hosts, () => hosts.join() == 'ourworldindata.org');
     const real = W.fetch;
     W.fetch = () => Promise.reject(new TypeError('offline'));
     ask('tuberculosis deaths in India');
