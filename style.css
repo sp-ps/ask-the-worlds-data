@@ -56,4 +56,4 @@ path.ct{stroke:var(--card);stroke-width:.6}path.ct:hover,path.ct.on{stroke:var(-
 #feed{padding-block:44px 60px}#feed h2{font-size:clamp(26px,4vw,36px);line-height:1.1}#top{margin:14px 0 18px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}#top button{flex:none}#top [aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:16px}
 article{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:16px;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:auto 400px}article h3{font-size:18px;line-height:1.25}article .c{margin:12px 0;flex:1;min-height:210px}article .bar{grid-template-columns:minmax(0,7.5em) minmax(0,1fr);font-size:14px}article .btn{align-self:start}
-footer{background:var(--soft);padding:28px 0;font-size:15px}footer p{max-width:70ch;margin-bottom:8px}
+#about{margin-top:14px;font-size:15px}#about summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--link);text-decoration:underline}#about p{max-width:70ch;margin-bottom:8px}

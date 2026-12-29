@@ -4,7 +4,7 @@ import { read, prepare, plain, placeCode, PINS } from './search.js';
 import { find, drawable } from './find.js';
 import { line, map, rank, scatter, table } from './charts.js';
 import { encode, decode } from './link.js';
-import { feed, more, tops } from './feed.js';
+import { feed, clearFeed, more, tops } from './feed.js';
 
 export let S = null;
 let timer = 0, seq = 0, asking = 0, shown = null;
@@ -30,8 +30,10 @@ export function set(o) {
   asking++;
   S = { m: o.m, t: o.t || '', col: o.col || null, m2: o.m2 || null, c: o.c?.length ? o.c.slice() : HOME.slice(), home: !o.c?.length, v: o.v || 'line',
     asc: !!o.asc, only: !!o.only, n: o.n || 15, from: o.from || null, to: o.to || null, y: o.y || null, exact: !!o.exact, also: o.also || [], explain: !!o.explain };
-  show();
-  feed();
+  clearFeed();
+  const mine = S;
+  // The chart that was asked for gets the connection to itself; the feed follows.
+  show().finally(() => { if (S == mine) feed(); });
 }
 
 function fit(m) {
@@ -115,6 +117,7 @@ export async function show() {
   const k = ++seq, el = $('chart');
   if (S.v == 'scatter' && !S.m2) S.m2 = PINS[S.m == PINS.gdp_per_capita[0] ? 'life_expectancy' : 'gdp_per_capita'][0];
   const slow = setTimeout(() => { if (k == seq) { el.style.opacity = .4; $('main').setAttribute('aria-busy', 'true'); } }, 120);
+  const late = setTimeout(() => { if (k == seq) $('say').textContent = 'Our World in Data is slow to answer. Still waiting…'; }, 4000);
   $('source').href = address(S.m);
   let m, mx;
   try {
@@ -134,6 +137,7 @@ export async function show() {
     return;
   } finally {
     clearTimeout(slow);
+    clearTimeout(late);
     if (k == seq) { el.style.opacity = 1; $('main').removeAttribute('aria-busy'); }
   }
   if (k != seq) return;
@@ -247,7 +251,7 @@ async function start() {
   tops();
   const pin = p => ({ id: PINS[p][0], t: PINS[p][1] });
   if (!fromHash()) set({ m: pin('co2_per_capita').id, t: 'CO₂ emissions per capita', v: 'map', c: ['IND', 'CHN', 'USA', 'GBR', 'NGA'], also: ['co2', 'share_global_cumulative_co2', 'ghg_per_capita', 'energy_per_capita'].map(pin) });
-  new IntersectionObserver(e => e[0].isIntersecting && more(), { rootMargin: '600px' }).observe($('end'));
+  new IntersectionObserver(e => e[0].isIntersecting && more(), { rootMargin: '300px' }).observe($('end'));
   let w = innerWidth;
   addEventListener('resize', () => { if (innerWidth != w) { w = innerWidth; show(); } });
 }
