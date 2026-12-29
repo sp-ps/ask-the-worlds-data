@@ -1,12 +1,17 @@
 # Ask the world's data
 
-Type a plain question, get a chart. Data from Our World in Data (CC BY 4.0).
+Type a plain question, get a chart. Every figure is fetched live from
+[Our World in Data](https://ourworldindata.org) (CC BY 4.0). No account, key or AI service.
 
 - **Open it:** `python3 -m http.server 8000`, then http://localhost:8000/site/
-- **Refresh health and society data:** `python3 pipeline/build.py`
-- **Test search and links:** `tests/run.sh`
-- **Test the page:** open http://localhost:8000/tests/ui.html
+- **Test search, links and data reading:** `tests/run.sh`
+- **Test the page against live data:** `python3 tests/page.py` (needs Chrome)
+- **Pick up newly added chart titles:** `python3 pipeline/build_index.py`
 
-`site/` is the whole website and has no build step. `pipeline/metrics.json` lists the
-15 indicators the refresh covers; the climate, energy, population and GDP series are
-still the files from the original page.
+`site/` is the whole website and has no build step. `site/data/` holds only chart titles,
+place names and map borders. How a question becomes a chart:
+
+1. `search.js` reads the places, years, view and topic, and pins common topics to a chart.
+2. `find.js` sends any other topic to Our World in Data's search.
+3. `data.js` downloads that chart's data and `charts.js` draws it. Charts that can't be
+   redrawn are shown in Our World in Data's own frame.

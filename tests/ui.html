@@ -1,55 +1,95 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Page checks</title>
-<!-- Clicks through the real page. Serve the project root and open /tests/ui.html -->
+<!-- Drives the real page against live data. Serve the project root and open /tests/ui.html
+     tests/page.py runs the four parts side by side in Chrome. -->
 <iframe id="f" src="../site/index.html" style="width:1100px;height:1400px;border:0"></iframe><pre id="out">running</pre>
 <script type="module">
-const f = document.getElementById('f'), out = document.getElementById('out'), log = [];
+const f = document.getElementById('f'), out = document.getElementById('out'), log = [], part = new URLSearchParams(location.search).get('part');
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const $ = i => f.contentDocument.getElementById(i);
+const $ = i => f.contentDocument.getElementById(i), text = i => $(i).textContent, all = s => $('chart').querySelectorAll(s);
 const until = async (label, test) => {
-  for (let i = 0; i < 100; i++) { try { if (test()) { log.push('ok    ' + label); return; } } catch {} await wait(50); }
+  const t = performance.now();
+  while (performance.now() - t < 15000) { try { if (test()) { log.push(`ok    ${label} (${((performance.now() - t) / 1000).toFixed(1)}s)`); report(); return; } } catch {} await wait(50); }
   log.push(`FAIL  ${label} | title: ${$('ti')?.textContent} | say: ${$('say')?.textContent} | note: ${$('note')?.textContent} | ${f.contentWindow.location.hash}`);
+  report();
 };
+const report = end => part && fetch('/report?part=' + part + (end ? '&end=1' : ''), { method: 'POST', body: log.join('\n') });
 const ask = q => { $('q').value = q; $('f').requestSubmit(); };
-await until('opens on the CO2 map', () => $('ti').textContent.startsWith('CO₂ emissions per capita') && $('chart').querySelectorAll('path.ct').length > 150);
-f.contentWindow.addEventListener('error', e => log.push('FAIL  script error: ' + e.message));
-f.contentWindow.addEventListener('unhandledrejection', e => log.push('FAIL  rejected: ' + e.reason));
-const W = f.contentWindow, fail = W.console.error;
-W.console.error = (...a) => { log.push('FAIL  logged: ' + a.join(' ')); fail(...a); };
-await until('feed fills, all five kinds', () => { const t = $('grid').textContent; return $('grid').children.length >= 6 && t.includes('Biggest rises and falls') && t.includes('Highest:') && t.includes(' against ') && $('grid').querySelector('path.ct') && $('grid').querySelector('path[fill=none]'); });
-ask('coal use in India since 1990');
-await until('line chart', () => /India: .* in 20\d\d, up from .* in 1990/.test($('say').textContent) && $('chart').querySelector('svg path'));
-ask('co2 emissions in India and China in 2010');
-await until('two places, one year', () => $('ti').textContent.endsWith('2010') && $('chart').querySelectorAll('.bar').length == 2);
-$('only').click();
-await until('show all countries', () => $('chart').querySelectorAll('.bar').length >= 15);
-$('flip').click();
-await until('lowest first is kept in the link', () => f.contentWindow.location.hash.includes('asc=1'));
-ask('life expectancy in India in 1975');
-await until('one country, one year', () => /^India: .* years in 1975, number \d+ of/.test($('say').textContent));
-ask('Lowest corruption');
-await until('lowest corruption is the high scores', () => $('chart').querySelector('.bar').textContent.includes('Denmark'));
-ask('Life expectancy vs income');
-await until('scatter', () => $('chart').querySelectorAll('circle').length > 100);
-const link = f.contentWindow.location.hash;
-ask('literacy by country in 2020');
-await until('literacy map uses recent surveys', () => /last survey/.test($('say').textContent));
-ask('popluation of nigera');
-await until('typo is explained', () => /“popluation” as “population” and “nigera” as “nigeria”/.test($('note').textContent));
-ask('unemployment rate in Spain');
-await until('missing topic is admitted', () => /No chart here matches/.test($('note').textContent));
-ask('co2 in India in 1700');
-await until('year out of range is explained', () => /This data runs from/.test($('note').textContent));
-for (const v of ['line', 'map', 'rank', 'scatter', 'table']) {
-  f.contentDocument.querySelector(`#tabs [data-v=${v}]`).click();
-  await until('tab ' + v, () => f.contentDocument.querySelector(`#tabs [data-v=${v}]`).getAttribute('aria-pressed') == 'true' && $('chart').children.length && f.contentWindow.location.hash.includes('v=' + v));
-}
-f.contentWindow.location.hash = link;
-await until('link reopens the scatter', () => $('ti').textContent.includes('against') && f.contentWindow.location.hash == link);
-let saved = null;
-const make = W.URL.createObjectURL;
-W.URL.createObjectURL = b => { saved = b; return make.call(W.URL, b); };
-W.HTMLAnchorElement.prototype.click = () => {};
-$('dl').click();
-await until('CSV is made', () => saved && saved.size > 10000);
+await until('opens on the CO2 map', () => text('ti').startsWith('CO₂ emissions per capita') && all('path.ct').length > 150);
+const W = f.contentWindow, err = W.console.error;
+W.console.error = (...a) => { log.push('FAIL  logged: ' + a.join(' ')); err(...a); };
+W.addEventListener('error', e => log.push('FAIL  script error: ' + e.message));
+W.addEventListener('unhandledrejection', e => log.push('FAIL  rejected: ' + e.reason));
+
+const PARTS = {
+  1: async () => {
+    ask('coal use in India since 1990');
+    await until('line chart', () => /^India: .* TWh in 20\d\d, up from .* in 1990/.test(text('say')) && all('svg path').length);
+    ask('co2 emissions in India and China in 2010');
+    await until('two places, one year', () => text('ti').endsWith('2010') && all('.bar').length == 2);
+    $('only').click();
+    await until('show all countries', () => all('.bar').length >= 15);
+    $('flip').click();
+    await until('lowest first is kept in the link', () => W.location.hash.includes('asc=1'));
+    ask('life expectancy in India in 1975');
+    await until('one country, one year', () => /^India: .* years in 1975, number \d+ of/.test(text('say')));
+    ask('Lowest corruption');
+    await until('lowest corruption is the high scores', () => all('.bar')[0].textContent.includes('Denmark'));
+    ask('popluation of nigera');
+    await until('typo is explained', () => /“popluation” as “population” and “nigera” as “nigeria”/.test(text('note')) && text('say').startsWith('Nigeria'));
+    ask('co2 in India in 1700');
+    await until('year out of range is explained', () => /This data runs from/.test(text('note')));
+  },
+  2: async () => {
+    ask('youth unemployment in Spain since 2000');
+    await until('live search: youth unemployment', () => /youth|young/i.test(text('ti')) && /^Spain: .* in 20/.test(text('say')));
+    await until('offers alternatives', () => $('also').querySelectorAll('button').length >= 3);
+    ask('top 10 countries by meat consumption in 2010');
+    await until('live search: ranking', () => /meat/i.test(text('ti')) && all('.bar').length == 10 && /in 2010/.test(text('say')));
+    ask('internet users in Kenya');
+    await until('live search: internet', () => /internet/i.test(text('ti')) && text('say').startsWith('Kenya'));
+    ask('map of literacy');
+    await until('sparse data uses recent figures', () => /last figure before/.test(text('say')) && all('path.ct').length > 150);
+    ask('asdfgh zzz');
+    await until('nonsense is admitted', () => /has no chart for/.test(text('note')));
+    W.location.hash = 'm=covid-containment-and-health-index&c=IND&v=line';
+    await until('daily chart is embedded', () => $('chart').querySelector('iframe')?.src.startsWith('https://ourworldindata.org/grapher/covid-containment-and-health-index?tab=chart&country=IND'));
+    W.location.hash = 'm=access-to-basic-services&c=IND-NGA&v=line';
+    await until('chart with several measures', () => $('col')?.options.length == 4);
+    $('col').selectedIndex = 2; $('col').dispatchEvent(new W.Event('change', { bubbles: true }));
+    await until('measure is kept in the link', () => W.location.hash.includes('col='));
+  },
+  3: async () => {
+    ask('Life expectancy vs income');
+    await until('scatter', () => all('circle').length > 100);
+    const link = W.location.hash;
+    for (const v of ['line', 'map', 'rank', 'scatter', 'table']) {
+      f.contentDocument.querySelector(`#tabs [data-v=${v}]`).click();
+      await until('tab ' + v, () => f.contentDocument.querySelector(`#tabs [data-v=${v}]`).getAttribute('aria-pressed') == 'true' && $('chart').children.length && W.location.hash.includes('v=' + v));
+    }
+    W.location.hash = link;
+    await until('link reopens the scatter', () => text('ti').includes('against') && W.location.hash == link);
+    let saved = null;
+    const make = W.URL.createObjectURL;
+    W.URL.createObjectURL = b => { saved = b; return make.call(W.URL, b); };
+    W.HTMLAnchorElement.prototype.click = () => {};
+    $('dl').click();
+    await until('CSV is made', () => saved?.size > 10000);
+  },
+  4: async () => {
+    f.style.height = '4600px';
+    const kinds = () => { const g = $('grid'), t = g.textContent; return g.children.length >= 8 && ['Biggest rises and falls', 'Highest:', ' against '].every(x => t.includes(x)) && g.querySelector('path.ct') && g.querySelector('path[fill=none]'); };
+    ask('co2 emissions in India');
+    await until('feed fills with every kind of chart', kinds);
+    const real = W.fetch;
+    W.fetch = () => Promise.reject(new TypeError('offline'));
+    ask('tuberculosis deaths in India');
+    await until('offline is explained', () => /didn’t answer/.test(text('ti')) && $('retry'));
+    W.fetch = real;
+    $('retry').click();
+    await until('try again works', () => /tuberculosis/i.test(text('ti')) && (all('svg').length || all('iframe').length));
+  },
+};
+for (const k in PARTS) if (!part || part == k) await PARTS[k]();
 out.textContent = log.join('\n') + '\nDONE';
+report(true);
 </script>

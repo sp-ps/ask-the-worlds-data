@@ -1,7 +1,6 @@
 // Sample questions and the chart each should give. Run with tests/run.sh
-import { init, by, N } from '../site/js/data.js';
+import { init } from '../site/js/data.js';
 import { prepare, read } from '../site/js/search.js';
-import { encode, decode } from '../site/js/link.js';
 
 init(JSON.parse(readFile('site/data/index.json')));
 prepare();
@@ -12,7 +11,7 @@ const same = (label, got, want) => {
   if (JSON.stringify(got) != JSON.stringify(want)) { bad++; print(`FAIL ${label}\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`); }
 };
 
-// question, indicator, places, view, then any other settings that matter
+// question, pinned topic (null means their search is used), places, view, then any other settings that matter
 const CASES = [
   // plain topics
   ['coal use in India since 1990', 'coal_consumption', 'IND', 'line', { from: 1990 }],
@@ -49,7 +48,7 @@ const CASES = [
   ['most corrupt countries', 'corruption_index', '', 'rank', { asc: true }],
   ['top 5 countries by co2 since 1990', 'co2', '', 'rank', { n: 5, y: null }],
   ['Map of coal share of electricity', 'coal_share_elec', '', 'map'],
-  ['Life expectancy vs income', 'life_expectancy', '', 'scatter', { m2: 'gdp_per_capita' }],
+  ['Life expectancy vs income', 'life_expectancy', '', 'scatter', { pin2: 'gdp_per_capita' }],
   // years
   ['co2 emissions in India and China in 2010', 'co2', 'IND CHN', 'rank', { y: 2010, only: true }],
   ['life expectancy in India in 1975', 'life_expectancy', 'IND', 'rank', { y: 1975, only: false }],
@@ -70,34 +69,34 @@ const CASES = [
   ['litracy rate in pakstan', 'literacy_rate', 'PAK', 'line'],
   ['higest corruption', 'corruption_index', '', 'rank', { asc: true }],
   ['renewabel energy in spain', 'renewables_share_energy', 'ESP', 'line'],
-  // topics we don't have should say so, not show something unrelated
-  ['unemployment rate in Spain', null, 'ESP', 'line'],
-  ['inflation in Argentina', null, 'ARG', 'line'],
-  ['crime rate in Mexico', null, 'MEX', 'line'],
-  ['internet users in Kenya', null, 'KEN', 'line'],
-  ['oil price in India', 'oil_consumption', 'IND', 'line', { unknown: ['price'] }],
+  // anything more specific goes to their search, with the right words
+  ['unemployment rate in Spain', null, 'ESP', 'line', { topic: 'unemployment rate' }],
+  ['youth unemployment in Spain since 2000', null, 'ESP', 'line', { topic: 'youth unemployment', from: 2000 }],
+  ['inflation in Argentina', null, 'ARG', 'line', { topic: 'inflation' }],
+  ['internet users in Kenya', null, 'KEN', 'line', { topic: 'internet users' }],
+  ['oil price in India', null, 'IND', 'line', { topic: 'oil price' }],
+  ['co2 from transport in Germany', null, 'DEU', 'line', { topic: 'co2 from transport' }],
+  ['life expectancy of women in Japan', null, 'JPN', 'line', { topic: 'life expectancy of women' }],
+  ['population growth in Nigeria', null, 'NGA', 'line', { topic: 'population growth' }],
+  ['top 10 countries by meat consumption in 2010', null, '', 'rank', { topic: 'meat consumption', y: 2010, n: 10 }],
+  ['which country has the most nuclear weapons', null, '', 'rank', { topic: 'nuclear weapons' }],
+  ['map of obesity', null, '', 'map', { topic: 'obesity' }],
+  ['smoking men vs women in China', null, 'CHN', 'line', { topic: 'smoking men vs women' }],
+  ['suicide rate vs happiness', null, '', 'scatter', { topic: 'suicide rate', pin2: 'happiness' }],
+  ['India', null, 'IND', 'line', { topic: '' }],
 ];
 for (const [q, m, c, v, more = {}] of CASES) {
-  const r = read(q, NOW), pick = o => ({ m: o.m, c: Array.isArray(o.c) ? o.c.join(' ') : o.c, v: o.v, ...Object.fromEntries(Object.keys(more).map(k => [k, o[k]])) });
+  const r = read(q, NOW), pick = o => ({ m: 'pin' in o ? o.pin : o.m, c: Array.isArray(o.c) ? o.c.join(' ') : o.c, v: o.v, ...Object.fromEntries(Object.keys(more).map(k => [k, o[k]])) });
   same(q, pick(r), { m, c, v, ...more });
 }
 
+const TYPOS = /electrcity|popluation|expectency|emmisions|litracy|higest|renewabel/;
 // Correctly spelled questions must never be "corrected".
-for (const [q] of CASES.slice(0, 45)) same('no correction: ' + q, read(q, NOW).fixed, []);
+for (const [q] of CASES.filter(x => !TYPOS.test(x[0]))) same('no correction: ' + q, read(q, NOW).fixed, []);
 
 // Real words that sit one letter away from a topic or country.
 const REAL = 'live tall iron snow meat rice wheat christian president laws forecast fast slow worse asian main'.split(' ');
 for (const w of REAL) same('left alone: ' + w, read(w, NOW).fixed, []);
 
-// A link has to bring back every setting that affects the chart.
-const base = { m: 'co2', m2: null, c: ['IND', 'WRL'], from: 1950, to: 2010, y: 1999, n: 10, asc: true, only: true };
-const KEEP = { line: ['from', 'to'], table: ['from', 'to'], map: ['y'], rank: ['y', 'n', 'asc', 'only'], scatter: ['y', 'm2'] };
-for (const v in KEEP) {
-  const s = { ...base, v, m2: v == 'scatter' ? 'hdi' : null }, d = decode(encode(s), by, N);
-  for (const k of ['m', 'c', 'v', ...KEEP[v]]) same(`link keeps ${k} in ${v}`, d[k], s[k]);
-}
-same('old link', (({ m, c, v, from, to }) => ({ m, c, v, from, to }))(decode('co2-per-capita--ind-chn--line--1950-2000', by, N)), { m: 'co2_per_capita', c: ['IND', 'CHN'], v: 'line', from: 1950, to: 2000 });
-same('bad link', decode('m=constructor&c=IND', by, N), null);
-
-print(`${ran - bad} of ${ran} checks passed (${CASES.length} questions)`);
+print(`${ran - bad} of ${ran} question checks passed (${CASES.length} questions)`);
 if (bad) throw Error('tests failed');
