@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs tests/ui.html against live data in headless Chrome, its four parts side by side."""
+"""Runs tests/ui.html against live data in headless Chrome, its five parts side by side."""
 import subprocess, sys, tempfile, threading, time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-PARTS, LIMIT = ("1", "2", "3", "4"), 50
+PARTS, LIMIT = ("1", "2", "3", "4", "5"), 50
 reports, ended, done = {}, set(), threading.Event()
 
 

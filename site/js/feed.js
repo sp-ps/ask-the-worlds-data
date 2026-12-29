@@ -7,11 +7,18 @@ import { S, set, setNote, stop } from './app.js';
 const SETS = ['WRL HICX UMCX LMCX LICX', 'BRA RUS IND CHN ZAF', 'IND PAK BGD LKA NPL', 'USA CHN IND JPN DEU', 'DEU FRA GBR ITA ESP POL', 'NGA ETH EGY KEN ZAF', 'IDN VNM THA PHL MYS', 'ASIX AFRX EURX NAMX SAMX', 'MEX BRA ARG COL CHL', 'SAU ARE IRN TUR ISR', 'AUS CAN KOR SWE NOR'].map(s => s.split(' '));
 const KINDS = ['line', 'map', 'rank', 'scatter', 'mover'];
 const AGAINST = ['gdp_per_capita', 'life_expectancy', 'urban_share', 'hdi', 'fertility_rate'];
-const BATCH = 6;
-let next = 0, pool = [], topic = '', busy = false, run = 0, misses = 0;
+const BATCH = 3;
+let next = 0, pool = [], topic = '', busy = -1, run = 0, misses = 0;
 
 const simple = ([, t]) => !/ vs\.? |projection|breakdown|by source/i.test(t);
 const words = t => plain(t).split(' ').filter(w => !FILL.has(w)).map(stem);
+
+// Drops the current list and ignores anything still on its way.
+export function clearFeed() {
+  run++;
+  pool = [];
+  $('grid').innerHTML = '';
+}
 
 export function feed() {
   run++;
@@ -35,12 +42,11 @@ export function feed() {
   more();
 }
 
-const wanted = () => $('end').getBoundingClientRect().top < innerHeight + 600;
+const wanted = () => $('end').getBoundingClientRect().top < innerHeight + 300;
 
 export async function more() {
-  if (busy || !pool.length || !wanted()) return;
-  busy = true;
-  const k = run, first = next;
+  if (busy == run || !pool.length || !wanted()) return;
+  const k = busy = run, first = next;
   next += BATCH;
   // Each card appears as soon as its data arrives, so one slow download holds nothing up.
   await Promise.all(Array.from({ length: BATCH }, (_, j) => prepare(first + j).then(c => {
@@ -48,9 +54,9 @@ export async function more() {
     misses = 0;
     draw(c);
   }, e => { if (k == run && e.kind == 'network') misses++; })));
-  busy = false;
-  if (k != run) return more();
-  if (misses >= BATCH) { $('end').textContent = 'Our World in Data isn’t answering right now. Scroll or reload to try again.'; misses = 0; return; }
+  if (k != run) return;
+  busy = -1;
+  if (misses >= 2 * BATCH) { $('end').textContent = 'Our World in Data isn’t answering right now. Scroll or reload to try again.'; misses = 0; return; }
   if (wanted()) setTimeout(more, 50);
 }
 

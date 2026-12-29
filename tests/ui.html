@@ -1,6 +1,6 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Page checks</title>
 <!-- Drives the real page against live data. Serve the project root and open /tests/ui.html
-     tests/page.py runs the four parts side by side in Chrome. -->
+     tests/page.py runs the five parts side by side in Chrome. -->
 <iframe id="f" src="../site/index.html" style="width:1100px;height:1400px;border:0"></iframe><pre id="out">running</pre>
 <script type="module">
 const f = document.getElementById('f'), out = document.getElementById('out'), log = [], part = new URLSearchParams(location.search).get('part');
@@ -21,6 +21,17 @@ W.addEventListener('error', e => log.push('FAIL  script error: ' + e.message));
 W.addEventListener('unhandledrejection', e => log.push('FAIL  rejected: ' + e.reason));
 
 const PARTS = {
+  5: async () => {
+    // Slow every download to 5 seconds: the asked-for chart must go first, with a message.
+    const real = W.fetch, order = [];
+    W.fetch = (u, o) => { order.push(String(u)); return wait(5000).then(() => real.call(W, u, o)); };
+    ask('co2 emissions in India');
+    await until('slow answer is explained', () => /Still waiting/.test(text('say')));
+    await until('nothing else loads before the main chart', () => order.filter(u => u.includes('/grapher/')).length == 2 && order.filter(u => u.includes('/grapher/')).every(u => u.includes('annual-co2-emissions')));
+    await until('slow chart still arrives', () => text('say').startsWith('India'));
+    W.fetch = real;
+    await until('feed follows', () => $('grid').children.length >= 2);
+  },
   1: async () => {
     ask('coal use in India since 1990');
     await until('line chart', () => /^India: .* TWh in 20\d\d, up from .* in 1990/.test(text('say')) && all('svg path').length);
@@ -77,6 +88,7 @@ const PARTS = {
   },
   4: async () => {
     await until('own font is used', () => [...f.contentDocument.fonts].some(x => x.family.includes('Schibsted') && x.status == 'loaded'));
+    await until('privacy note is reachable above the feed', () => { const a = $('about'); a.open = true; return a.textContent.includes('Privacy:') && a.getBoundingClientRect().bottom <= $('feed').getBoundingClientRect().top; });
     f.style.height = '4600px';
     const kinds = () => { const g = $('grid'), t = g.textContent; return g.children.length >= 8 && ['Biggest rises and falls', 'Highest:', ' against '].every(x => t.includes(x)) && g.querySelector('path.ct') && g.querySelector('path[fill=none]'); };
     ask('co2 emissions in India');
